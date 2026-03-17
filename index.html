@@ -464,8 +464,14 @@
   }
 
   /* iOS / Android colour tints on buttons */
-  body.ios .btn-primary { background: var(--ios-blue); }
-  body.ios .btn-primary:hover { background: #3a9bff; box-shadow: 0 0 20px rgba(10,132,255,0.3); }
+  body.ios.safari .btn-primary,
+  body.ios.unknown .btn-primary { background: var(--ios-blue); }
+  body.ios.safari .btn-primary:hover,
+  body.ios.unknown .btn-primary:hover { background: #3a9bff; box-shadow: 0 0 20px rgba(10,132,255,0.3); }
+
+  body.ios.chrome .btn-primary { background: #1a73e8; }
+  body.ios.chrome .btn-primary:hover { background: #3a88f0; box-shadow: 0 0 20px rgba(26,115,232,0.3); }
+
   body.android .btn-primary { background: var(--android-blue); }
   body.android .btn-primary:hover { background: #5a95f5; box-shadow: 0 0 20px rgba(66,133,244,0.3); }
 
@@ -567,70 +573,204 @@
 <script>
 // ── Platform detection ──────────────────────────────────────────────
 const ua = navigator.userAgent;
-const platform = (() => {
+
+const os = (() => {
   if (/iPad|iPhone|iPod/.test(ua) && !window.MSStream) return 'ios';
   if (/android/i.test(ua)) return 'android';
-  if (/Mac/.test(navigator.platform) || /Macintosh/.test(ua)) return 'macos';
   if (/Win/.test(navigator.platform)) return 'windows';
-  return 'desktop';
+  if (/Mac/.test(navigator.platform) || /Macintosh/.test(ua)) return 'macos';
+  if (/Linux/.test(navigator.platform)) return 'linux';
+  return 'unknown';
 })();
 
-const platformLabels = {
-  ios: 'iOS Safari',
-  android: 'Android Chrome',
-  macos: 'macOS',
-  windows: 'Windows',
-  desktop: 'Desktop browser'
+const browser = (() => {
+  if (/CriOS/.test(ua))   return 'chrome';    // Chrome on iOS (before generic checks)
+  if (/FxiOS/.test(ua))   return 'firefox';   // Firefox on iOS
+  if (/EdgiOS/.test(ua))  return 'edge';      // Edge on iOS
+  if (/OPiOS/.test(ua))   return 'opera';     // Opera on iOS
+  if (/Edg\//.test(ua))   return 'edge';      // Edge desktop (Edg/ not Edge/)
+  if (/OPR\//.test(ua))   return 'opera';     // Opera desktop
+  if (/Chrome\//.test(ua)) return 'chrome';   // Chrome (after Edge/Opera)
+  if (/Firefox\//.test(ua)) return 'firefox';
+  if (/Safari\//.test(ua)) return 'safari';   // Safari (after Chrome — Chrome UA contains Safari)
+  return 'unknown';
+})();
+
+const osLabels = {
+  ios: 'iOS', android: 'Android', windows: 'Windows',
+  macos: 'macOS', linux: 'Linux', unknown: 'Unknown OS'
 };
 
+const browserLabels = {
+  chrome: 'Chrome', firefox: 'Firefox', safari: 'Safari',
+  edge: 'Edge', opera: 'Opera', unknown: 'Unknown browser'
+};
+
+// Instructions keyed on os (geolocation behavior is OS/engine-level, not browser-level)
+// On iOS, all browsers use WebKit — Settings path is the same regardless of which browser
 const deniedInstructions = {
   ios: {
-    title: 'Re-enable on iOS Safari',
-    steps: [
-      'Open the Settings app',
-      'Scroll to Safari → tap it',
-      'Tap "Location" under this website or under "Website Settings"',
-      'Select "Allow" or "Ask"'
-    ]
+    safari: {
+      title: 'Re-enable on iOS Safari',
+      steps: [
+        'Open the Settings app',
+        'Scroll to Safari and tap it',
+        'Tap "Website Data" or find this site under "Location"',
+        'Set Location to "Allow" or "Ask"'
+      ]
+    },
+    chrome: {
+      title: 'Re-enable on iOS Chrome',
+      steps: [
+        'Open the Settings app',
+        'Scroll to Chrome and tap it',
+        'Tap "Location" and set to "While Using"',
+        'Return to this page and reload'
+      ]
+    },
+    firefox: {
+      title: 'Re-enable on iOS Firefox',
+      steps: [
+        'Open the Settings app',
+        'Scroll to Firefox and tap it',
+        'Tap "Location" and set to "While Using"',
+        'Return to this page and reload'
+      ]
+    },
+    _default: {
+      title: 'Re-enable on iOS',
+      steps: [
+        'Open the Settings app',
+        'Find your browser app and tap it',
+        'Tap "Location" and set to "While Using"',
+        'Return to this page and reload'
+      ]
+    }
   },
   android: {
-    title: 'Re-enable on Android Chrome',
-    steps: [
-      'Tap the lock icon in Chrome\'s address bar',
-      'Tap "Site settings"',
-      'Tap "Location" and change to "Allow"',
-      'Reload this page'
-    ]
+    chrome: {
+      title: 'Re-enable on Android Chrome',
+      steps: [
+        'Tap the lock icon in the address bar',
+        'Tap "Site settings"',
+        'Tap "Location" and change to "Allow"',
+        'Reload this page'
+      ]
+    },
+    firefox: {
+      title: 'Re-enable on Android Firefox',
+      steps: [
+        'Tap the three-dot menu → Settings',
+        'Tap "Site permissions" → "Location"',
+        'Remove this site from the blocked list',
+        'Reload this page and allow when prompted'
+      ]
+    },
+    _default: {
+      title: 'Re-enable on Android',
+      steps: [
+        'Tap the lock or info icon in the address bar',
+        'Find "Location" and set to "Allow"',
+        'Reload this page'
+      ]
+    }
   },
   macos: {
-    title: 'Re-enable on macOS',
-    steps: [
-      'Open System Settings → Privacy & Security → Location Services',
-      'Find your browser and set to "While Using"',
-      'Return to this page and reload'
-    ]
+    safari: {
+      title: 'Re-enable on macOS Safari',
+      steps: [
+        'Open Safari → Settings (⌘,) → Websites tab',
+        'Click "Location" in the left sidebar',
+        'Find this site and change to "Allow"',
+        'Reload this page'
+      ]
+    },
+    chrome: {
+      title: 'Re-enable on macOS Chrome',
+      steps: [
+        'Open System Settings → Privacy & Security → Location Services',
+        'Ensure Chrome is enabled there',
+        'Then in Chrome: address bar lock icon → Site settings → Location → Allow',
+        'Reload this page'
+      ]
+    },
+    firefox: {
+      title: 'Re-enable on macOS Firefox',
+      steps: [
+        'Open System Settings → Privacy & Security → Location Services',
+        'Ensure Firefox is enabled there',
+        'In Firefox: address bar lock icon → clear blocked Location permission',
+        'Reload this page'
+      ]
+    },
+    _default: {
+      title: 'Re-enable on macOS',
+      steps: [
+        'Open System Settings → Privacy & Security → Location Services',
+        'Enable your browser in that list',
+        'Then clear the blocked permission in the browser address bar',
+        'Reload this page'
+      ]
+    }
   },
   windows: {
-    title: 'Re-enable on Windows',
-    steps: [
-      'Open Chrome/Edge settings → Site settings → Location',
-      'Remove this site from the "Blocked" list',
-      'Reload this page and allow when prompted'
-    ]
+    chrome: {
+      title: 'Re-enable on Windows Chrome',
+      steps: [
+        'Click the lock icon in the address bar',
+        'Click "Site settings"',
+        'Set "Location" to "Allow"',
+        'Reload this page'
+      ]
+    },
+    edge: {
+      title: 'Re-enable on Windows Edge',
+      steps: [
+        'Click the lock icon in the address bar',
+        'Click "Permissions for this site"',
+        'Set "Location" to "Allow"',
+        'Reload this page'
+      ]
+    },
+    firefox: {
+      title: 'Re-enable on Windows Firefox',
+      steps: [
+        'Click the lock icon in the address bar',
+        'Click the arrow next to "Connection secure"',
+        'Clear the blocked Location permission',
+        'Reload this page and allow when prompted'
+      ]
+    },
+    _default: {
+      title: 'Re-enable on Windows',
+      steps: [
+        'Click the lock or info icon in the address bar',
+        'Find "Location" permission and set to "Allow"',
+        'Reload this page'
+      ]
+    }
   },
-  desktop: {
-    title: 'Re-enable in your browser',
-    steps: [
-      'Click the lock or info icon in the address bar',
-      'Find "Location" permission and set to "Allow"',
-      'Reload this page'
-    ]
+  _default: {
+    _default: {
+      title: 'Re-enable location access',
+      steps: [
+        'Click the lock or info icon in your browser\'s address bar',
+        'Find the "Location" permission',
+        'Set it to "Allow" and reload this page'
+      ]
+    }
   }
 };
 
+function getInstruction() {
+  const osMap = deniedInstructions[os] || deniedInstructions._default;
+  return osMap[browser] || osMap._default || deniedInstructions._default._default;
+}
+
 // ── Init ────────────────────────────────────────────────────────────
-document.body.classList.add(platform);
-document.getElementById('platformName').textContent = platformLabels[platform] || 'Unknown';
+document.body.classList.add(os, browser);
+document.getElementById('platformName').textContent =
+  `${osLabels[os] || os} / ${browserLabels[browser] || browser}`;
 document.getElementById('platformDot').classList.add('detected');
 
 const isHttps = location.protocol === 'https:' || location.hostname === 'localhost';
@@ -639,7 +779,8 @@ if (!isHttps) {
   document.getElementById('httpsNote').style.color = 'var(--amber)';
 }
 
-log('info', `Platform: ${platformLabels[platform]}`);
+log('info', `OS: ${osLabels[os] || os}`);
+log('info', `Browser: ${browserLabels[browser] || browser}`);
 log('info', `Protocol: ${location.protocol}`);
 log('info', `Geolocation API: ${navigator.geolocation ? 'available' : 'UNAVAILABLE'}`);
 log('info', `Permissions API: ${navigator.permissions ? 'available' : 'unavailable'}`);
@@ -794,7 +935,7 @@ function clearError() {
 }
 
 function showInstruction() {
-  const inst = deniedInstructions[platform] || deniedInstructions.desktop;
+  const inst = getInstruction();
   document.getElementById('instructionTitle').textContent = inst.title;
   const ol = document.getElementById('instructionSteps');
   ol.innerHTML = inst.steps.map((s, i) =>
